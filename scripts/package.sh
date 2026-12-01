@@ -12,20 +12,25 @@ binary_name="quotadeck"
 package_binary="$platform/bin/$binary_name"
 target_dir="${CARGO_TARGET_DIR:-$repo_root/target}"
 
-cargo build --release --locked --manifest-path "$repo_root/Cargo.toml" \
-  --target "$platform" --target-dir "$target_dir" --bin "$binary_name"
-
+manifest="$repo_root/assets/manifest.json"
 package_id=$(cargo pkgid --locked --manifest-path "$repo_root/Cargo.toml")
 # Cargo prints path+URL#version or path+URL#name@version.
 version=${package_id##*[@#]}
+if ! jq -e --arg version "$version" --arg platform "$platform" --arg binary "$package_binary" \
+  '.Version == $version and .CodePaths[$platform] == $binary and .CodePathLin == $binary' "$manifest" >/dev/null; then
+  echo "Expected $manifest to declare version $version and executable $package_binary" >&2
+  exit 1
+fi
+
+cargo build --release --locked --manifest-path "$repo_root/Cargo.toml" \
+  --target "$platform" --target-dir "$target_dir" --bin "$binary_name"
 
 mkdir -p "$dist_dir"
 staging=$(mktemp -d "$dist_dir/.package.XXXXXXXX")
 trap 'rm -rf -- "$staging"' EXIT
 stage_dir="$staging/$plugin_name"
 mkdir -p "$stage_dir/assets" "$stage_dir/docs" "$stage_dir/scripts"
-sed -e "s|@VERSION@|$version|g" -e "s|@BINARY_PATH@|$package_binary|g" \
-  "$repo_root/assets/manifest.json.in" > "$stage_dir/manifest.json"
+cp "$manifest" "$stage_dir/manifest.json"
 cp -R "$repo_root/assets/icons" "$repo_root/assets/propertyInspector" "$stage_dir/"
 cp "$repo_root/docs/providers.md" "$stage_dir/docs/"
 cp "$repo_root/scripts/migrate-profiles.py" "$stage_dir/scripts/"

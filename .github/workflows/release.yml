@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - Cargo.toml
-      - assets/manifest.json.in
+      - assets/manifest.json
       - .github/workflows/release.yml
 
 concurrency:

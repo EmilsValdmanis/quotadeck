@@ -20,6 +20,6 @@ Existing OpenDeck keys can keep their settings when you upgrade. [Migrate your k
 
 ## Build from source
 
-From the repository root, run `./scripts/package.sh`. The installable package appears in `dist/`. Building requires Rust, `zip`, and `flock`.
+From the repository root, run `./scripts/package.sh`. The installable package appears in `dist/`. Building requires Rust, `jq`, `zip`, and `flock`.
 
 [Development and tests](CONTRIBUTING.md) · [MIT license](LICENSE)

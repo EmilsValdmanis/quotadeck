@@ -4,7 +4,7 @@ Thanks for helping improve QuotaDeck.
 
 ## Development setup
 
-On Linux x86_64, install a current Rust toolchain, Node.js, Python 3, `sqlite3`, `zip`, and `flock`
+On Linux x86_64, install a current Rust toolchain, Node.js, Python 3, `sqlite3`, `jq`, `zip`, and `flock`
 (from util-linux). Clone the repository and run:
 
 ```bash
@@ -84,8 +84,8 @@ physical device are especially useful for tile-layout changes.
 
 ## Releases
 
-To publish a version, update the package version in `Cargo.toml` and refresh
-`Cargo.lock`. Packaging writes that version into the OpenDeck manifest.
+To publish a version, update the version in `Cargo.toml` and `assets/manifest.json`,
+then refresh `Cargo.lock`. Packaging checks that both versions match.
 Once the change reaches `main`, GitHub Actions tests and packages the
 plugin, then publishes `v<version>` with GitHub-generated release notes and
 the installable `.streamDeckPlugin` attached. If publishing is interrupted,

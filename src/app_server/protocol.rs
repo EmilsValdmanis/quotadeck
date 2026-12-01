@@ -104,8 +104,8 @@ async fn exchange(
             "id": INITIALIZE_ID,
             "params": {
                 "clientInfo": {
-                    "name": "codex_limits_opendeck",
-                    "title": "Codex Limits for OpenDeck",
+                    "name": "quotadeck_opendeck",
+                    "title": "QuotaDeck for OpenDeck",
                     "version": env!("CARGO_PKG_VERSION")
                 }
             }

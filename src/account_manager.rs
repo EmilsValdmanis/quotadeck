@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 use openaction::get_instance;
 use tokio::sync::{Mutex, broadcast};
 
-use crate::app_server::{AppServerClient, AppServerError};
+use crate::providers::{Account, Provider, ProviderError};
 use crate::settings::TileSettings;
 use crate::usage::UsageSnapshot;
 use presentation::TilePresentation;
@@ -19,12 +19,13 @@ const POLL_RESOLUTION: Duration = Duration::from_secs(5);
 // action. Reassert images above its two-second persistence debounce.
 const IMAGE_RECONCILE_INTERVAL: Duration = Duration::from_secs(4);
 
-type RefreshResult = Result<(), AppServerError>;
+type RefreshResult = Result<(), ProviderError>;
 
 struct Subscription {
+    provider: Provider,
     label: String,
     interval: Duration,
-    account: Result<AppServerClient, AppServerError>,
+    account: Result<Account, ProviderError>,
 }
 
 #[derive(Default)]
@@ -32,7 +33,7 @@ enum Refresh {
     #[default]
     Idle,
     Running(broadcast::Receiver<RefreshResult>),
-    Failed(AppServerError),
+    Failed(ProviderError),
 }
 
 #[derive(Default)]
@@ -61,11 +62,11 @@ impl CachedAccount {
 #[derive(Default)]
 struct ManagerState {
     tiles: HashMap<String, Subscription>,
-    accounts: HashMap<AppServerClient, CachedAccount>,
+    accounts: HashMap<Account, CachedAccount>,
 }
 
 impl ManagerState {
-    fn due_account<'a>(&self, tile: &'a Subscription, now: Instant) -> Option<&'a AppServerClient> {
+    fn due_account<'a>(&self, tile: &'a Subscription, now: Instant) -> Option<&'a Account> {
         tile.account.as_ref().ok().filter(|account| {
             self.accounts
                 .get(*account)
@@ -73,14 +74,14 @@ impl ManagerState {
         })
     }
 
-    fn due_accounts(&self, now: Instant) -> HashSet<AppServerClient> {
+    fn due_accounts(&self, now: Instant) -> HashSet<Account> {
         self.tiles
             .values()
             .filter_map(|tile| self.due_account(tile, now).cloned())
             .collect()
     }
 
-    fn subscribers(&self, account: &AppServerClient) -> Vec<String> {
+    fn subscribers(&self, account: &Account) -> Vec<String> {
         self.tiles
             .iter()
             .filter(|(_, tile)| tile.account.as_ref().ok() == Some(account))
@@ -91,8 +92,10 @@ impl ManagerState {
     fn presentation(&self, id: &str) -> Option<TilePresentation> {
         let tile = self.tiles.get(id)?;
         Some(match &tile.account {
-            Ok(account) => TilePresentation::cached(&tile.label, &self.accounts[account]),
-            Err(error) => TilePresentation::error(&tile.label, error),
+            Ok(account) => {
+                TilePresentation::cached(&tile.label, &self.accounts[account], tile.provider)
+            }
+            Err(error) => TilePresentation::error(tile.provider, &tile.label, error),
         })
     }
 }
@@ -127,9 +130,10 @@ impl AccountManager {
 
     pub async fn subscribe(self: &Arc<Self>, id: String, settings: &TileSettings) {
         let subscription = Subscription {
+            provider: settings.provider,
             label: settings.effective_label(),
             interval: settings.refresh_interval(),
-            account: AppServerClient::from_settings(settings),
+            account: Account::from_settings(settings),
         };
         let mut state = self.state.lock().await;
         let due = state.due_account(&subscription, Instant::now());
@@ -164,11 +168,12 @@ impl AccountManager {
         async move {
             let account = account?;
             let outcome = match pending.as_mut() {
-                Some(result) => result.recv().await.unwrap_or_else(|_| {
-                    Err(AppServerError::ProcessExited(
-                        "the refresh task ended unexpectedly".into(),
-                    ))
-                }),
+                Some(result) => result
+                    .recv()
+                    .await
+                    .unwrap_or(Err(ProviderError::Unavailable(
+                        "The refresh task ended unexpectedly",
+                    ))),
                 None => account.as_ref().map(|_| ()).map_err(Clone::clone),
             };
             let state = manager.state.lock().await;
@@ -185,7 +190,7 @@ impl AccountManager {
 
     fn refresh(
         self: &Arc<Self>,
-        account: &AppServerClient,
+        account: &Account,
         state: &mut ManagerState,
     ) -> broadcast::Receiver<RefreshResult> {
         let cache = state.accounts.entry(account.clone()).or_default();
@@ -222,7 +227,7 @@ impl AccountManager {
         receiver
     }
 
-    async fn publish_account(&self, account: &AppServerClient) {
+    async fn publish_account(&self, account: &Account) {
         let ids = self.state.lock().await.subscribers(account);
         for id in ids {
             self.publish_tile(&id).await;

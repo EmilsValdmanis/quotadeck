@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112" width="512" height="512" role="img" aria-labelledby="name">
+  <title id="name">QuotaDeck — Reset Loop</title>
+  <g fill="#15241F">
+    <path d="M19 48a37 37 0 0 1 64-18l8 9V25h12v36H67V48h14L70 36a22 22 0 0 0-37 12z"/>
+    <path fill="#39BD86" d="M93 64a37 37 0 0 1-64 18l-8-9v14H9V51h36v13H31l11 12a22 22 0 0 0 37-12z"/>
+  </g>
+</svg>

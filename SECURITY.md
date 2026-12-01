@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Codex Limits is currently in its initial development series. Security fixes are
+QuotaDeck is currently in its initial development series. Security fixes are
 provided for the latest release only.
 
 ## Reporting a vulnerability
@@ -10,7 +10,7 @@ provided for the latest release only.
 Please do not open a public issue for a suspected vulnerability.
 
 Use GitHub's
-[private vulnerability reporting form](https://github.com/EmilsValdmanis/codex-limits/security/advisories/new)
+[private vulnerability reporting form](https://github.com/EmilsValdmanis/quotadeck/security/advisories/new)
 to send a confidential report. Include the affected version, reproduction
 steps, impact, and any suggested remediation.
 

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112" width="512" height="512" role="img" aria-labelledby="name">
+  <title id="name">QuotaDeck — Key Matrix</title>
+  <g fill="#15241F">
+    <path d="M20 20h31v31H20zm0 40h31v31H20zm40 0h31v31H60z"/>
+    <path fill="#39BD86" d="m61 16 31 5-5 31-31-5z"/>
+  </g>
+</svg>

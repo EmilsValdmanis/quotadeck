@@ -199,3 +199,9 @@ button:focus-visible {
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
+
+#quota-detail {
+  display: block;
+  white-space: pre-line;
+  line-height: 1.5;
+}

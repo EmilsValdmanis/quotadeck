@@ -1,10 +1,10 @@
 # Contributing
 
-Thanks for helping improve Codex Limits.
+Thanks for helping improve QuotaDeck.
 
 ## Development setup
 
-On Linux x86_64, install a current Rust toolchain, Node.js, `zip`, and `flock`
+On Linux x86_64, install a current Rust toolchain, Node.js, Python 3, `sqlite3`, `zip`, and `flock`
 (from util-linux). Clone the repository and run:
 
 ```bash
@@ -19,8 +19,21 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 node --check assets/propertyInspector/inspector.js
 node --test tests/inspector.test.cjs
+python3 tests/test_migration.py
 ./scripts/package.sh
 ```
+
+The default suite uses synthetic accounts and runs offline. To exercise the
+actual adapter for a signed-in provider, select one provider ID in the
+environment where its CLI or credential is available.
+
+```bash
+LIVE_PROVIDER=antigravity cargo test --locked providers::tests::live_provider -- --ignored --exact --nocapture
+```
+
+Valid IDs are `codex`, `antigravity`, `claude`, `grok`, `muse`, `cursor`,
+`copilot` and `opencode-go`. A successful smoke test reports the number of
+quota windows. It requires an account with a measurable allowance.
 
 ## Performance measurements
 
@@ -39,6 +52,19 @@ The bitmap-rendering optimization measured 279 → 217 µs per tile on the
 development machine (about 22% less time). Polling measured about 1.3 µs per pass.
 Compare runs on the same machine under similar load.
 
+## Migrating existing keys
+
+Install the QuotaDeck plugin in OpenDeck and quit OpenDeck. From the QuotaDeck
+checkout or unpacked plugin directory, run the migration and reopen OpenDeck.
+
+```bash
+python3 scripts/migrate-profiles.py
+```
+
+Add `--dry-run` to preview the affected profiles. Each changed profile gets a
+`.bak` file beside it. To undo, quit OpenDeck, copy the backup over the profile
+path printed by the script, and reopen OpenDeck with the previous plugin installed.
+
 ## Testing with OpenDeck
 
 Build the package with `./scripts/package.sh`, install the resulting
@@ -46,7 +72,7 @@ Build the package with `./scripts/package.sh`, install the resulting
 When changing account lifecycle or cache behavior, also test two tiles sharing
 one `CODEX_HOME`.
 
-Never add Codex credentials, `auth.json`, account email addresses, or generated
+Never add provider credentials, `auth.json`, account email addresses, or generated
 OpenDeck logs to fixtures or bug reports. Fixtures should contain synthetic
 account data only.
 

@@ -1,6 +1,6 @@
 {
-  "Name": "Codex Limits",
-  "Description": "Display Codex account limits and organic reset timing on a Stream Deck key",
+  "Name": "QuotaDeck",
+  "Description": "Display coding assistant quotas and reset times on a Stream Deck key",
   "Author": "Emil Valdmanis",
   "Version": "@VERSION@",
   "CodePaths": {
@@ -8,7 +8,7 @@
   },
   "CodePathLin": "@BINARY_PATH@",
   "Icon": "icons/plugin",
-  "Category": "Codex",
+  "Category": "Coding assistants",
   "OS": [
     {
       "Platform": "linux"
@@ -17,7 +17,7 @@
   "Actions": [
     {
       "Icon": "icons/action",
-      "Name": "Codex Limits",
+      "Name": "QuotaDeck",
       "States": [
         {
           "Image": "icons/fallback"
@@ -27,8 +27,8 @@
         "Keypad"
       ],
       "SupportedInMultiActions": false,
-      "Tooltip": "Display limits and organic reset timing for one Codex account",
-      "UUID": "com.emilsvaldmanis.codexlimits.account",
+      "Tooltip": "Choose a coding assistant and track its remaining quota",
+      "UUID": "com.emilsvaldmanis.quotadeck.account",
       "PropertyInspectorPath": "propertyInspector/index.html"
     }
   ]

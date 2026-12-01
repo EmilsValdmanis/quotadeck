@@ -28,6 +28,7 @@ pub enum TileView {
     Limits {
         label: String,
         snapshot: UsageSnapshot,
+        codex_credits: bool,
         freshness: Freshness,
     },
     Error {
@@ -55,7 +56,7 @@ fn render_png(view: &TileView, now: i64) -> Result<Vec<u8>, String> {
     let mut pixmap = Pixmap::new(WIDTH, HEIGHT).ok_or("failed to allocate tile image")?;
     pixmap.fill(color(12, 15, 19));
     let label = match view {
-        TileView::Unconfigured => "CL",
+        TileView::Unconfigured => "QD",
         TileView::Loading { label }
         | TileView::Limits { label, .. }
         | TileView::Error { label, .. } => label,
@@ -83,10 +84,14 @@ fn render_png(view: &TileView, now: i64) -> Result<Vec<u8>, String> {
         }
         TileView::Limits {
             snapshot,
+            codex_credits,
             freshness,
             ..
         } => {
-            match snapshot.windows.as_slice() {
+            // Each page lasts two repaint ticks on the normal four-second cadence.
+            let pages = snapshot.windows.len().div_ceil(2).max(1);
+            let page = ((now.max(0) as u64 / 8) % pages as u64) as usize;
+            match &snapshot.windows[page * 2..] {
                 [] => draw_centered(&mut pixmap, "NO LIMITS", 62, 2, color(129, 142, 154)),
                 [only] => draw_window(&mut pixmap, only, 45, now),
                 [first, second, ..] => {
@@ -94,7 +99,17 @@ fn render_png(view: &TileView, now: i64) -> Result<Vec<u8>, String> {
                     draw_window(&mut pixmap, second, 70, now);
                 }
             }
-            draw_reset_credits(&mut pixmap, snapshot.reset_credits.as_ref(), now);
+            if *codex_credits {
+                draw_reset_credits(&mut pixmap, snapshot.reset_credits.as_ref(), now);
+            } else if pages > 1 {
+                draw_centered(
+                    &mut pixmap,
+                    &format!("{} / {}", page + 1, pages),
+                    FOOTER_TEXT_Y,
+                    1,
+                    color(154, 167, 178),
+                );
+            }
 
             let indicator = match freshness {
                 Freshness::Ready => None,
@@ -251,7 +266,11 @@ fn draw_window(pixmap: &mut Pixmap, window: &LimitWindow, y: i32, now: i64) {
     let accent = quota_color(window.remaining_percent);
     draw_window_values(
         pixmap,
-        &window.label(),
+        &window
+            .name
+            .as_deref()
+            .map(normalize_header_label)
+            .unwrap_or_else(|| window.label()),
         &format!("{}%", window.remaining_percent),
         y,
     );
@@ -264,14 +283,14 @@ fn draw_window(pixmap: &mut Pixmap, window: &LimitWindow, y: i32, now: i64) {
         ((y + 18) as f32, 7.0)
     };
     fill_rect(pixmap, BAR_X, bar_y, BAR_WIDTH, height, color(37, 44, 51));
+    let width = BAR_WIDTH * f32::from(window.remaining_percent) / 100.0;
+    if width > 0.0 {
+        fill_rect(pixmap, BAR_X, bar_y, width, height, accent);
+    }
     if let Some(percent) = time_left {
         let center = (BAR_WIDTH * f32::from(percent) / 100.0).round();
         let x = BAR_X + (center - 1.0).clamp(0.0, BAR_WIDTH - 2.0);
         fill_rect(pixmap, x, bar_y - 3.0, 2.0, 10.0, color(238, 242, 245));
-    }
-    let width = BAR_WIDTH * f32::from(window.remaining_percent) / 100.0;
-    if width > 0.0 {
-        fill_rect(pixmap, BAR_X, bar_y, width, height, accent);
     }
 
     let reset_y = y + 27;
@@ -366,10 +385,32 @@ mod tests {
 
     fn window(remaining: u8, duration: u64) -> LimitWindow {
         LimitWindow {
+            name: None,
             remaining_percent: remaining,
             duration_minutes: Some(duration),
             resets_at: None,
         }
+    }
+
+    #[test]
+    fn extra_windows_render_on_the_next_page_and_cycle_back() {
+        let view = |third| TileView::Limits {
+            label: "Muse".into(),
+            snapshot: UsageSnapshot {
+                windows: vec![window(99, 300), window(0, 10080), window(third, 43200)],
+                reset_credits: None,
+            },
+            codex_credits: false,
+            freshness: Freshness::Ready,
+        };
+        let original = view(75);
+        let changed = view(10);
+        assert_eq!(render_png(&original, 0), render_png(&changed, 0));
+        assert_ne!(
+            render_png(&original, 8).unwrap(),
+            render_png(&changed, 8).unwrap()
+        );
+        assert_eq!(render_png(&original, 0), render_png(&original, 16));
     }
 
     #[test]
@@ -392,7 +433,7 @@ mod tests {
                 ..window(60, 300)
             };
             draw_window(&mut pixmap, &window, 0, now);
-            for y in [16, 17, 18, 23, 24, 25] {
+            for y in 16..=25 {
                 let marked = (0..WIDTH)
                     .filter(|&x| pixmap.pixel(x, y) == Some(tick))
                     .collect::<Vec<_>>();
@@ -403,23 +444,14 @@ mod tests {
     }
 
     #[test]
-    fn keeps_the_last_quota_pixel_visible_and_preserves_unmarked_bar_height() {
+    fn draws_an_unmarked_bar_at_full_height() {
         let mut pixmap = Pixmap::new(WIDTH, HEIGHT).unwrap();
-        let mut window = window(1, 300);
+        let window = window(1, 300);
         let red = color(232, 72, 72).premultiply().to_color_u8();
         draw_window(&mut pixmap, &window, 0, 0);
         for y in 18..25 {
             assert_eq!(pixmap.pixel(14, y), Some(red));
         }
-
-        window.resets_at = Some(1);
-        pixmap.fill(Color::TRANSPARENT);
-        draw_window(&mut pixmap, &window, 0, 0);
-        assert_eq!(pixmap.pixel(14, 20), Some(red));
-        assert_eq!(
-            pixmap.pixel(14, 17),
-            Some(color(238, 242, 245).premultiply().to_color_u8())
-        );
     }
 
     fn resets(count: u64, expires_at: Option<i64>) -> Option<ResetCredits> {
@@ -441,6 +473,7 @@ mod tests {
             },
             TileView::Limits {
                 label: "CONTEXTIVO".into(),
+                codex_credits: true,
                 snapshot: UsageSnapshot {
                     windows: vec![
                         window_reset(93, 300, 4 * 3_600),
@@ -452,6 +485,7 @@ mod tests {
             },
             TileView::Limits {
                 label: "PLUS".into(),
+                codex_credits: true,
                 snapshot: UsageSnapshot {
                     windows: vec![window_reset(17, 43_800, 18 * 86_400 + 9 * 3_600)],
                     reset_credits: resets(0, None),
@@ -460,6 +494,7 @@ mod tests {
             },
             TileView::Limits {
                 label: "RĪGA ACCOUNT".into(),
+                codex_credits: true,
                 snapshot: UsageSnapshot {
                     windows: vec![window(44, 10_080)],
                     reset_credits: None,
@@ -500,7 +535,7 @@ mod tests {
         let states = tile_states(now);
 
         let preview_directory =
-            std::env::var_os("CODEX_LIMITS_RENDER_DIR").map(std::path::PathBuf::from);
+            std::env::var_os("QUOTADECK_RENDER_DIR").map(std::path::PathBuf::from);
         if let Some(directory) = &preview_directory {
             std::fs::create_dir_all(directory).unwrap();
         }

@@ -95,6 +95,11 @@ function inspector(settings = {}) {
       socket.readyState = 3;
       socket.dispatchEvent(new Event("close"));
     },
+    status(payload) {
+      socket.dispatchEvent(new MessageEvent("message", {
+        data: JSON.stringify({ event: "sendToPropertyInspector", payload: { event: "status", ...payload } }),
+      }));
+    },
     accounts(accounts) {
       socket.dispatchEvent(
         new MessageEvent("message", {
@@ -179,7 +184,7 @@ test("an immediate refresh saves the latest edit once, before requesting fresh d
     {
       context: "key",
       event: "setSettings",
-      payload: { codexHome: "", label: "AB", refreshMinutes: 5, codexExecutable: "codex" },
+      payload: { provider: "codex", codexHome: "", label: "AB", automaticLabel: false, refreshMinutes: 5, codexExecutable: "codex" },
     },
     { context: "key", action: "action", event: "sendToPlugin", payload: { event: "refreshNow" } },
   ]);
@@ -202,4 +207,69 @@ test("discovery preserves saved labels across plan changes and retains manual ho
   ui.flushTimers();
   ui.dispatch("account", "change", "/personal");
   assert.equal(ui.sent.at(-1).payload.label, "Team");
+});
+
+test("every additional provider opens without a Codex account and survives edits", () => {
+  for (const provider of ["antigravity", "claude", "grok", "muse", "cursor", "copilot", "opencode-go"]) {
+    assert.ok(markup.includes(`<option value="${provider}">`));
+    const ui = inspector({ provider, label: "Work" });
+    ui.open();
+    assert.equal(ui.controls["codex-accounts"].hidden, true);
+    assert.equal(ui.controls["codex-advanced"].hidden, true);
+    assert.equal(ui.sent.length, 1);
+    ui.dispatch("refresh", "click");
+    assert.equal(ui.sent[1].payload.provider, provider);
+    assert.equal(ui.sent[1].payload.label, "Work");
+    assert.equal(ui.sent[2].payload.event, "refreshNow");
+  }
+});
+
+test("a late Codex discovery cannot relabel a different provider", () => {
+  const ui = inspector({ codexHome: "/work" });
+  ui.open();
+  ui.dispatch("provider", "change", "muse");
+  ui.accounts([{ codexHome: "/work", planType: "plus" }]);
+  assert.equal(ui.sent.at(-1).payload.provider, "muse");
+  assert.equal(ui.controls.label.value, "");
+  ui.dispatch("provider", "change", "codex");
+  assert.equal(ui.controls["codex-accounts"].hidden, false);
+  assert.equal(ui.sent.at(-1).payload.event, "discoverAccounts");
+  assert.equal(ui.controls["codex-home"].value, "/work");
+});
+
+test("status shows full window names, zero remaining and filters late replies", () => {
+  const ui = inspector({ provider: "antigravity" });
+  ui.open();
+  ui.status({ provider: "antigravity", state: "ready", windows: [
+    { name: "Gemini", durationMinutes: 300, remainingPercent: 0 },
+    { name: "Long model name", remainingPercent: 75 },
+    { durationMinutes: 10080, remainingPercent: 90 },
+  ] });
+  assert.equal(ui.controls["quota-detail"].textContent, "Gemini · 5h — 0% left\nLong model name — 75% left\n7d — 90% left");
+  ui.dispatch("provider", "change", "muse");
+  ui.status({ provider: "antigravity", state: "ready", windows: [] });
+  assert.equal(ui.controls["status-title"].textContent, "Loading");
+  assert.equal(ui.controls["quota-detail"].textContent, "");
+});
+
+test("reopening and switching providers clears only generated labels", () => {
+  const ui = inspector({ codexHome: "/work" });
+  ui.open();
+  ui.accounts([{ codexHome: "/work", planType: "plus" }]);
+  const saved = ui.sent.at(-1).payload;
+  assert.equal(saved.label, "PLUS");
+
+  const reopened = inspector(saved);
+  reopened.open();
+  reopened.dispatch("provider", "change", "muse");
+  assert.equal(reopened.sent.at(-1).payload.label, "");
+
+  for (const settings of [saved, { codexHome: "/work", label: "PLUS" }]) {
+    const custom = inspector(settings);
+    custom.open();
+    custom.accounts([{ codexHome: "/work", planType: "plus" }]);
+    if (settings === saved) custom.dispatch("label", "input", "PLUS");
+    custom.dispatch("provider", "change", "muse");
+    assert.equal(custom.sent.at(-1).payload.label, "PLUS");
+  }
 });

@@ -3,21 +3,36 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Codex Limits</title>
+    <title>QuotaDeck</title>
     <link rel="stylesheet" href="sdpi.css" />
   </head>
   <body>
     <div class="sdpi-wrapper">
       <div class="sdpi-item">
-        <div class="sdpi-item-label">Account</div>
-        <select id="account" class="sdpi-item-value">
-          <option value="">Discovering accounts…</option>
+        <label class="sdpi-item-label" for="provider">Provider</label>
+        <select id="provider" class="sdpi-item-value">
+          <option value="codex">Codex</option>
+          <option value="antigravity">Antigravity (Gemini)</option>
+          <option value="claude">Claude</option>
+          <option value="grok">Grok</option>
+          <option value="muse">Muse</option>
+          <option value="cursor">Cursor</option>
+          <option value="copilot">GitHub Copilot</option>
+          <option value="opencode-go">OpenCode Go</option>
         </select>
       </div>
+      <div id="codex-accounts">
+        <div class="sdpi-item">
+          <div class="sdpi-item-label">Account</div>
+          <select id="account" class="sdpi-item-value">
+            <option value="">Discovering accounts…</option>
+          </select>
+        </div>
 
-      <div class="sdpi-item">
-        <div class="sdpi-item-label"></div>
-        <button id="discover" class="sdpi-item-value" type="button">Refresh account list</button>
+        <div class="sdpi-item">
+          <div class="sdpi-item-label"></div>
+          <button id="discover" class="sdpi-item-value" type="button">Refresh account list</button>
+        </div>
       </div>
 
       <div class="sdpi-item">
@@ -46,7 +61,7 @@
         </div>
       </div>
 
-      <details class="sdpi-details">
+      <details id="codex-advanced" class="sdpi-details">
         <summary>Advanced</summary>
 
         <div class="sdpi-item">
@@ -84,6 +99,7 @@
           <span class="status-copy">
             <span id="status-title">Connecting</span>
             <small id="status-detail">Waiting for OpenDeck</small>
+            <small id="quota-detail"></small>
           </span>
         </div>
       </div>

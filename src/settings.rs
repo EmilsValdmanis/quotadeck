@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+use crate::providers::Provider;
+
 pub const DEFAULT_EXECUTABLE: &str = "codex";
 const DEFAULT_REFRESH_MINUTES: u64 = 5;
 const MIN_REFRESH_MINUTES: u64 = 1;
@@ -9,6 +11,7 @@ const MAX_REFRESH_MINUTES: u64 = 1_440;
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct TileSettings {
+    pub provider: Provider,
     pub codex_home: String,
     pub label: String,
     pub refresh_minutes: u64,
@@ -18,6 +21,7 @@ pub struct TileSettings {
 impl Default for TileSettings {
     fn default() -> Self {
         Self {
+            provider: Provider::Codex,
             codex_home: String::new(),
             label: String::new(),
             refresh_minutes: DEFAULT_REFRESH_MINUTES,
@@ -41,6 +45,10 @@ impl TileSettings {
             return custom.to_owned();
         }
 
+        if self.provider != Provider::Codex {
+            return self.provider.label().to_owned();
+        }
+
         let directory = self
             .codex_home
             .trim()
@@ -51,7 +59,7 @@ impl TileSettings {
             .trim_start_matches('.');
 
         if directory.is_empty() {
-            "CL".to_owned()
+            "QD".to_owned()
         } else {
             directory.to_owned()
         }

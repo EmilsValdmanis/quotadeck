@@ -71,24 +71,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
-name = "codex-limits"
-version = "0.4.1"
-dependencies = [
- "base64",
- "font8x8",
- "log",
- "openaction",
- "serde",
- "serde_json",
- "simplelog",
- "tempfile",
- "thiserror",
- "tiny-skia",
- "tokio",
- "unicode-normalization",
-]
-
-[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -460,6 +442,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "quotadeck"
+version = "0.5.0"
+dependencies = [
+ "base64",
+ "font8x8",
+ "log",
+ "openaction",
+ "serde",
+ "serde_json",
+ "simplelog",
+ "tempfile",
+ "thiserror",
+ "time",
+ "tiny-skia",
+ "tokio",
+ "unicode-normalization",
 ]
 
 [[package]]

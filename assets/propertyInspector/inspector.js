@@ -3,6 +3,7 @@
 function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionInfoJson) {
   const { action, context, payload } = JSON.parse(actionInfoJson);
   const socket = new WebSocket(`ws://localhost:${port}`);
+  const provider = document.getElementById("provider");
   const account = document.getElementById("account");
   const label = document.getElementById("label");
   const refreshMinutes = document.getElementById("refresh-minutes");
@@ -11,9 +12,11 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionI
   const discover = document.getElementById("discover");
 
   let saveTimer;
-  let suggestedLabel = "";
   let discovery = "idle";
   const settings = payload.settings || {};
+  let automaticLabel = settings.automaticLabel === true;
+  provider.value = settings.provider || "codex";
+  showProviderSettings();
   label.value = settings.label || "";
   codexHome.value = settings.codexHome || "";
   codexExecutable.value = settings.codexExecutable || codexExecutable.defaultValue;
@@ -47,8 +50,10 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionI
       event: "setSettings",
       context,
       payload: {
+        provider: provider.value,
         codexHome: codexHome.value.trim(),
         label: label.value.trim(),
+        automaticLabel,
         refreshMinutes: minutes,
         codexExecutable: executable(),
       },
@@ -60,7 +65,23 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionI
     discover.classList.toggle("is-busy", state !== "idle");
   }
 
+  function showProviderSettings() {
+    const isCodex = provider.value === "codex";
+    document.getElementById("codex-accounts").hidden = !isCodex;
+    document.getElementById("codex-advanced").hidden = !isCodex;
+  }
+
+  provider.addEventListener("change", () => {
+    if (automaticLabel) label.value = "";
+    automaticLabel = false;
+    showProviderSettings();
+    setStatus("loading", "Loading", "Fetching limits");
+    saveSettings();
+    requestAccounts();
+  });
+
   function requestAccounts() {
+    if (provider.value !== "codex") return;
     if (discovery !== "idle") {
       setDiscovery("queued");
     } else if (command({ event: "discoverAccounts", codexExecutable: executable() })) {
@@ -68,12 +89,11 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionI
     }
   }
 
-  function suggestLabel(home, planType, replaceableSuggestion) {
+  function suggestLabel(home, planType, accountChanged = false) {
+    if (label.value && !(accountChanged && automaticLabel)) return false;
     const previous = label.value;
-    const automatic =
-      !previous || previous === labelFromHome(codexHome.value) || previous === replaceableSuggestion;
-    suggestedLabel = (planType || labelFromHome(home) || "CL").toUpperCase();
-    if (automatic) label.value = suggestedLabel;
+    label.value = (planType || labelFromHome(home) || "QD").toUpperCase();
+    automaticLabel = true;
     return label.value !== previous;
   }
 
@@ -107,11 +127,12 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionI
 
   account.addEventListener("change", () => {
     if (!account.value) return;
-    suggestLabel(account.value, account.selectedOptions[0]?.dataset.planType, suggestedLabel);
+    suggestLabel(account.value, account.selectedOptions[0]?.dataset.planType, true);
     codexHome.value = account.value;
     saveSettings();
   });
   label.addEventListener("input", () => {
+    automaticLabel = false;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveSettings, 180);
   });
@@ -128,7 +149,7 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionI
   document.getElementById("refresh").addEventListener("click", () => {
     saveSettings();
     if (command({ event: "refreshNow" })) {
-      setStatus("refreshing", "Refreshing", "Starting a fresh Codex app-server request");
+      setStatus("refreshing", "Refreshing", "Requesting current limits");
     }
   });
 
@@ -154,18 +175,31 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionI
     if (payload.event === "accountsDiscovered") {
       const queued = discovery === "queued";
       setDiscovery("idle");
+      if (provider.value !== "codex") return;
       if (queued) requestAccounts();
       else renderAccounts(payload.accounts || []);
     } else if (payload.event === "status") {
+      if (payload.provider && payload.provider !== provider.value) return;
       const detail = payload.refreshedAt
         ? `${payload.message} · ${formatTimestamp(payload.refreshedAt)}`
         : payload.message;
       setStatus(payload.state, statusHeading(payload.state), detail);
+      if (Array.isArray(payload.windows)) {
+        const rows = payload.windows.map((w) => {
+          const minutes = w.durationMinutes;
+          const duration = minutes % 1440 === 0 ? `${minutes / 1440}d`
+            : minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes}m`;
+          const name = [w.name, minutes && duration].filter(Boolean).join(" · ") || "Limit";
+          return `${name} — ${w.remainingPercent}% left`;
+        });
+        document.getElementById("quota-detail").textContent = rows.join("\n");
+      }
     }
   });
 }
 
 function setStatus(state, title, detail) {
+  document.getElementById("quota-detail").textContent = "";
   document.getElementById("status-dot").dataset.state = state;
   document.getElementById("status-title").textContent = title;
   document.getElementById("status-detail").textContent = detail || "";

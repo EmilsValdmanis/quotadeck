@@ -1,13 +1,13 @@
 [package]
-name = "codex-limits"
-version = "0.4.1"
+name = "quotadeck"
+version = "0.5.0"
 edition = "2024"
 authors = ["Emil Valdmanis"]
-description = "OpenDeck plugin for displaying Codex limits and reset timing"
+description = "OpenDeck plugin for displaying coding assistant quotas and reset times"
 license = "MIT"
-repository = "https://github.com/EmilsValdmanis/codex-limits"
+repository = "https://github.com/EmilsValdmanis/quotadeck"
 readme = "README.md"
-keywords = ["codex", "opendeck", "stream-deck", "rate-limits"]
+keywords = ["coding-assistants", "opendeck", "stream-deck", "rate-limits"]
 categories = ["command-line-utilities"]
 
 [dependencies]
@@ -19,6 +19,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 simplelog = "0.12"
 thiserror = "2"
+time = { version = "0.3", features = ["parsing"] }
 tiny-skia = "0.12"
 tokio = { version = "1", features = ["io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
 unicode-normalization = "0.1"

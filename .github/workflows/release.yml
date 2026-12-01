@@ -61,6 +61,7 @@ jobs:
         run: |
           cargo test --locked
           node --test tests/inspector.test.cjs
+          python3 tests/test_migration.py
           ./scripts/package.sh
 
       - name: Publish with GitHub-generated notes

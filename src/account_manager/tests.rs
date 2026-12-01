@@ -1,6 +1,9 @@
+mod http_providers;
+
 use std::path::Path;
 
 use super::*;
+use crate::app_server::AppServerError;
 use crate::render::{Freshness, TileView};
 
 fn settings(home: &Path, interval: u64) -> TileSettings {
@@ -89,7 +92,7 @@ async fn polling_follows_the_shortest_visible_interval_and_skips_active_requests
     let home = tempfile::tempdir().unwrap();
     let manager = Arc::new(AccountManager::default());
     let slow = settings(home.path(), 5);
-    let account = AppServerClient::from_settings(&slow).unwrap();
+    let account = Account::from_settings(&slow).unwrap();
     manager.subscribe("slow".into(), &slow).await;
     manager
         .subscribe("fast".into(), &settings(home.path(), 1))
@@ -172,7 +175,7 @@ async fn failures_keep_the_reading_and_settings_changes_select_the_new_account()
     .unwrap();
     assert_eq!(
         force_refresh(&manager, "tile").await,
-        Err(AppServerError::NotAuthenticated)
+        Err(AppServerError::NotAuthenticated.into())
     );
     let stale = tile(&manager, "tile").await;
     let stale_status = serde_json::to_value(&stale.status).unwrap();
@@ -206,7 +209,7 @@ async fn incomplete_and_invalid_settings_have_distinct_key_states() {
     ));
     assert!(matches!(
         force_refresh(&manager, "key").await,
-        Err(AppServerError::HomeNotSelected)
+        Err(ProviderError::Codex(AppServerError::HomeNotSelected))
     ));
 
     let directory = tempfile::tempdir().unwrap();

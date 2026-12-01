@@ -7,11 +7,11 @@ use crate::account_manager::AccountManager;
 use crate::discovery::discover_accounts;
 use crate::settings::{DEFAULT_EXECUTABLE, TileSettings};
 
-pub struct CodexLimitsAction {
+pub struct QuotaDeckAction {
     manager: Arc<AccountManager>,
 }
 
-impl CodexLimitsAction {
+impl QuotaDeckAction {
     pub fn new(manager: Arc<AccountManager>) -> Self {
         Self { manager }
     }
@@ -70,8 +70,8 @@ impl CodexLimitsAction {
 }
 
 #[async_trait]
-impl Action for CodexLimitsAction {
-    const UUID: &'static str = "com.emilsvaldmanis.codexlimits.account";
+impl Action for QuotaDeckAction {
+    const UUID: &'static str = "com.emilsvaldmanis.quotadeck.account";
     type Settings = TileSettings;
 
     async fn will_appear(

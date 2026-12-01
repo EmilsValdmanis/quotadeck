@@ -1,47 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-labelledby="title description">
-  <title id="title">Codex Limits</title>
-  <desc id="description">Codex Limits branding with the CL mark, quota bars, and reset timing</desc>
-  <defs>
-    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0c0f13"/>
-      <stop offset="1" stop-color="#151b22"/>
-    </linearGradient>
-    <linearGradient id="glow" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#3abe7e" stop-opacity=".24"/>
-      <stop offset="1" stop-color="#3abe7e" stop-opacity="0"/>
-    </linearGradient>
-  </defs>
-
-  <rect width="1200" height="320" rx="28" fill="url(#background)"/>
-  <circle cx="1050" cy="28" r="250" fill="url(#glow)"/>
-
-  <g transform="translate(72 72)">
-    <rect width="176" height="176" rx="38" fill="#090c10" stroke="#29323b" stroke-width="3"/>
-    <path d="M35 44h63v17H52v54h46v17H35z" fill="#eaf0f4"/>
-    <path d="M109 44h17v71h31v17h-48z" fill="#eaf0f4"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title description">
+  <title id="title">QuotaDeck</title>
+  <desc id="description">Coding assistant quotas on your Stream Deck. Supports Codex, Claude, Antigravity (Gemini), Grok, Muse, Cursor, GitHub Copilot and OpenCode Go.</desc>
+  <rect width="1200" height="300" rx="24" fill="#101a1d"/>
+  <g font-family="Inter, Arial, sans-serif">
+    <text x="54" y="124" font-size="90" font-weight="700" letter-spacing="-5" fill="#f3f7f5">QuotaDeck</text>
+    <text x="60" y="175" font-size="32" fill="#c1d0cc">Coding assistant quotas on your Stream Deck.</text>
+    <path d="M60 220h1080" stroke="#38494b" stroke-width="2"/>
+    <text x="60" y="263" font-size="21" fill="#c1d0cc">Codex · Claude · Antigravity (Gemini) · Grok · Muse · Cursor · GitHub Copilot · OpenCode Go</text>
   </g>
-
-  <g font-family="Inter, ui-sans-serif, system-ui, sans-serif">
-    <text x="300" y="141" fill="#f0f4f7" font-size="68" font-weight="700" letter-spacing="-2">Codex Limits</text>
-    <text x="304" y="188" fill="#91a0ad" font-size="23" font-weight="500">Quota and reset timing, directly on your Stream Deck.</text>
-  </g>
-
-  <g transform="translate(305 224)">
-    <rect width="184" height="10" rx="5" fill="#28313a"/>
-    <rect width="171" height="10" rx="5" fill="#3abe7e"/>
-    <rect x="208" width="184" height="10" rx="5" fill="#28313a"/>
-    <rect x="208" width="116" height="10" rx="5" fill="#eea43a"/>
-    <rect x="416" width="184" height="10" rx="5" fill="#28313a"/>
-    <rect x="416" width="38" height="10" rx="5" fill="#e84848"/>
-  </g>
-
-  <g fill="#81909d" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="700" letter-spacing=".5">
-    <text x="305" y="259">IN 4H</text>
-    <text x="513" y="259">IN 2D 7H</text>
-    <text x="721" y="259">IN 18D 9H</text>
-  </g>
-
-  <g transform="translate(1010 272)" fill="#91a0ad" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" letter-spacing="2">
-    <text>OPENDECK</text>
-  </g>
+  <rect x="978" y="28" width="160" height="160" rx="29" fill="#0c1416" stroke="#38494b" stroke-width="2"/>
+  <svg x="981" y="31" width="154" height="154" viewBox="0 0 112 112" color="#edf6f1">
+    <g fill="currentColor">
+      <path fill-rule="evenodd" d="M35 26h12a20 20 0 0 1 20 20v17a20 20 0 0 1-20 20H35a20 20 0 0 1-20-20V46a20 20 0 0 1 20-20Zm1 13a8 8 0 0 0-8 8v15a8 8 0 0 0 8 8h10a8 8 0 0 0 8-8V47a8 8 0 0 0-8-8Z"/>
+      <path d="m40 56 24 15v16L40 72z"/>
+      <path fill="#39BD86" d="M70 26c19 0 30 12 30 29s-11 28-30 28V70c11 0 17-5 17-15s-6-16-17-16z"/>
+    </g>
+  </svg>
 </svg>

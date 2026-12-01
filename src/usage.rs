@@ -1,11 +1,13 @@
 use std::collections::HashMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LimitWindow {
+    pub name: Option<String>,
     pub remaining_percent: u8,
     pub duration_minutes: Option<u64>,
     pub resets_at: Option<i64>,
@@ -27,6 +29,7 @@ impl LimitWindow {
     fn from_wire(window: WireWindow) -> Self {
         let used = window.used_percent.clamp(0, 100) as u8;
         Self {
+            name: None,
             remaining_percent: 100 - used,
             duration_minutes: window.window_duration_mins,
             resets_at: window.resets_at,
@@ -34,6 +37,9 @@ impl LimitWindow {
     }
 
     pub fn label(&self) -> String {
+        if let Some(name) = &self.name {
+            return name.clone();
+        }
         let Some(minutes) = self.duration_minutes else {
             return "Limit".to_owned();
         };
@@ -182,6 +188,7 @@ mod tests {
             (None, "Limit"),
         ] {
             let window = LimitWindow {
+                name: None,
                 remaining_percent: 0,
                 duration_minutes,
                 resets_at: None,

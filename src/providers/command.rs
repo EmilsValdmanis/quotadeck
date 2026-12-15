@@ -33,7 +33,11 @@ async fn run(
     deadline: Duration,
 ) -> Result<Output, CommandError> {
     let mut child = command
-        .stdin(Stdio::piped())
+        .stdin(if input.is_empty() {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
@@ -42,11 +46,16 @@ async fn run(
             ErrorKind::NotFound => CommandError::NotFound,
             _ => CommandError::Failed,
         })?;
-    let mut stdin = child.stdin.take().expect("piped stdin");
+    let stdin = child.stdin.take();
     let stdout = child.stdout.take().expect("piped stdout");
     let stderr = child.stderr.take().expect("piped stderr");
     let exchange = async {
-        let send = async move { stdin.write_all(input).await };
+        let send = async move {
+            if let Some(mut stdin) = stdin {
+                stdin.write_all(input).await?;
+            }
+            Ok::<_, io::Error>(())
+        };
         let ((), stdout, stderr, status) = tokio::try_join!(
             send,
             read_bounded(stdout),

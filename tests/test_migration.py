@@ -6,9 +6,23 @@ import unittest
 from pathlib import Path
 
 
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts/migrate-profiles.py"
+
+
 class MigrationTest(unittest.TestCase):
+    def test_unrelated_json_and_non_action_entries_are_left_alone(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder / "extra.json").write_text("[]")
+            profile = folder / "profile.json"
+            original = json.dumps({"keys": [None, {"action": "folder"}]})
+            profile.write_text(original)
+            subprocess.run([sys.executable, str(SCRIPT), directory], check=True, capture_output=True)
+            self.assertEqual(profile.read_text(), original)
+            self.assertEqual((folder / "extra.json").read_text(), "[]")
+            self.assertFalse(list(folder.glob("*.bak")))
+
     def test_existing_keys_and_nested_keys_keep_settings_and_backup(self):
-        script = Path(__file__).resolve().parents[1] / "scripts/migrate-profiles.py"
         old = "com.emilsvaldmanis.codexlimits"
         new = "com.emilsvaldmanis.quotadeck"
         key = {
@@ -28,7 +42,7 @@ class MigrationTest(unittest.TestCase):
             folder = Path(directory)
             path = folder / "Default.json"
             path.write_text(original)
-            cmd = [sys.executable, str(script), directory]
+            cmd = [sys.executable, str(SCRIPT), directory]
             subprocess.run([*cmd, "--dry-run"], check=True, capture_output=True)
             self.assertEqual(list(folder.iterdir()), [path])
             self.assertEqual(path.read_text(), original)

@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::io::ErrorKind;
 use std::process::Stdio;
 use std::time::Duration;
@@ -49,43 +50,30 @@ impl AppServerClient {
             .unwrap_or(Err(AppServerError::Timeout));
 
         cleanup_child(&mut child).await;
-        // A descendant can retain stderr after the app-server exits. Diagnostics
-        // must not keep a completed or timed-out request waiting indefinitely.
-        let stderr = match timeout(STDERR_DRAIN_TIMEOUT, stderr_tasks.join_next()).await {
-            Ok(Some(Ok(stderr))) => stderr,
-            _ => String::new(),
+        // Only early exits use diagnostics. A descendant can keep the stderr
+        // pipe open after a successful response or a timeout.
+        let Err(AppServerError::ProcessExited(message)) = response else {
+            return response;
         };
-
-        response.map_err(|error| match error {
-            AppServerError::ProcessExited(message) if !stderr.is_empty() => {
-                AppServerError::ProcessExited(format!("{message}: {stderr}"))
-            }
-            other => other,
-        })
+        let details = match timeout(STDERR_DRAIN_TIMEOUT, stderr_tasks.join_next()).await {
+            Ok(Some(Ok(stderr))) if !stderr.is_empty() => format!("{message}: {stderr}"),
+            _ => message,
+        };
+        Err(AppServerError::ProcessExited(details))
     }
 }
 
 async fn read_stderr_tail(mut stderr: impl tokio::io::AsyncRead + Unpin) -> String {
-    let mut tail = Vec::with_capacity(STDERR_LIMIT);
-    let mut chunk = [0_u8; 1_024];
-
-    loop {
-        let count = match stderr.read(&mut chunk).await {
-            Ok(0) | Err(_) => break,
-            Ok(count) => count,
-        };
-
-        let overflow = tail
-            .len()
-            .saturating_add(count)
-            .saturating_sub(STDERR_LIMIT);
-        if overflow > 0 {
-            tail.drain(..overflow);
-        }
-        tail.extend_from_slice(&chunk[..count]);
+    let mut tail = VecDeque::new();
+    let mut chunk = [0; 1024];
+    while let Ok(count @ 1..) = stderr.read(&mut chunk).await {
+        let overflow = (tail.len() + count).saturating_sub(STDERR_LIMIT);
+        tail.drain(..overflow);
+        tail.extend(&chunk[..count]);
     }
-
-    String::from_utf8_lossy(&tail).trim().to_owned()
+    String::from_utf8_lossy(tail.make_contiguous())
+        .trim()
+        .to_owned()
 }
 
 async fn exchange(

@@ -29,12 +29,12 @@ mkdir -p "$dist_dir"
 staging=$(mktemp -d "$dist_dir/.package.XXXXXXXX")
 trap 'rm -rf -- "$staging"' EXIT
 stage_dir="$staging/$plugin_name"
-mkdir -p "$stage_dir/assets" "$stage_dir/docs" "$stage_dir/scripts"
+mkdir -p "$stage_dir/assets/branding" "$stage_dir/docs" "$stage_dir/scripts"
 cp "$manifest" "$stage_dir/manifest.json"
 cp -R "$repo_root/assets/icons" "$repo_root/assets/propertyInspector" "$stage_dir/"
 cp "$repo_root/docs/providers.md" "$stage_dir/docs/"
 cp "$repo_root/scripts/migrate-profiles.py" "$stage_dir/scripts/"
-cp -R "$repo_root/assets/branding" "$stage_dir/assets/"
+cp "$repo_root/assets/branding/"{header,tiles}.svg "$stage_dir/assets/branding/"
 cp "$repo_root/LICENSE" "$repo_root/README.md" "$repo_root/CONTRIBUTING.md" "$stage_dir/"
 install -D -m 0755 "$target_dir/$platform/release/$binary_name" "$stage_dir/$package_binary"
 

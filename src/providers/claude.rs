@@ -2,7 +2,7 @@ use serde_json::Value;
 use tokio::process::Command;
 
 use super::command::{CommandError, output_with_input};
-use super::{ProviderError, parse_timestamp};
+use super::{ProviderError, parse_timestamp, quota_snapshot, remaining_percent};
 use crate::usage::{LimitWindow, UsageSnapshot};
 
 // Claude Code's SDK control protocol. Closing stdin after these two frames
@@ -63,7 +63,7 @@ fn window(
     name: Option<&str>,
 ) -> Option<LimitWindow> {
     Some(LimitWindow {
-        remaining_percent: (100.0 - percent.as_f64()?).clamp(0.0, 100.0).round() as u8,
+        remaining_percent: remaining_percent(percent.as_f64()?),
         resets_at: reset
             .as_str()
             .and_then(parse_timestamp)
@@ -125,15 +125,10 @@ fn snapshot(response: &Value) -> Result<UsageSnapshot, ProviderError> {
             ));
         }
     }
-    if windows.is_empty() {
-        return Err(ProviderError::Unavailable(
-            "Claude Code returned no quota windows",
-        ));
-    }
-    Ok(UsageSnapshot {
+    quota_snapshot(
         windows,
-        reset_credits: None,
-    })
+        ProviderError::Unavailable("Claude Code returned no quota windows"),
+    )
 }
 
 #[cfg(test)]

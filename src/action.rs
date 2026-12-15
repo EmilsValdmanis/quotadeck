@@ -19,13 +19,13 @@ impl QuotaDeckAction {
     async fn spawn_refresh_with_feedback(&self, instance_id: String) {
         let result = self.manager.start_manual_refresh(instance_id.clone()).await;
         tokio::spawn(async move {
-            let Some(instance) = get_instance(instance_id.clone()).await else {
-                return;
-            };
-
             let Some(result) = result.await else {
                 return;
             };
+            let Some(instance) = get_instance(instance_id).await else {
+                return;
+            };
+            let instance_id = &instance.instance_id;
             match result {
                 Ok(()) => {
                     if let Err(error) = instance.show_ok().await {
@@ -109,10 +109,7 @@ impl Action for QuotaDeckAction {
         instance: &Instance,
         settings: &Self::Settings,
     ) -> OpenActionResult<()> {
-        self.manager
-            .subscribe(instance.instance_id.clone(), settings)
-            .await;
-        Ok(())
+        self.will_appear(instance, settings).await
     }
 
     async fn property_inspector_did_appear(

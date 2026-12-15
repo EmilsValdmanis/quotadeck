@@ -43,14 +43,19 @@ Run the optional microbenchmarks in release mode, one at a time:
 cargo test --release --locked benchmark_ -- --ignored --nocapture --test-threads=1
 ```
 
-They report the median of seven samples. Rendering covers six tile states and
-includes PNG encoding and base64. Polling covers 32 visible tiles sharing four
-accounts. These measure local CPU work, excluding OpenDeck transport, Codex
-startup, and network latency; they are not timing assertions in the test suite.
+The benchmarks report the median of seven samples. The rendering test cycles
+through six tile states to measure drawing, PNG encoding and base64 conversion.
+A second pass keeps an image cache per key to measure unchanged repaints.
+The polling test covers 32 visible keys sharing four accounts.
 
-The bitmap-rendering optimization measured 279 → 217 µs per tile on the
-development machine (about 22% less time). Polling measured about 1.3 µs per pass.
-Compare runs on the same machine under similar load.
+Compare runs on the same machine under similar load. These measurements cover
+local CPU work and exclude OpenDeck transport, CLI startup and network latency.
+
+To inspect the six PNGs with fixed timestamps, run the following command.
+
+```bash
+QUOTADECK_RENDER_DIR=target/tiles cargo test --locked renders_all_tile_states
+```
 
 ## Migrating existing keys
 

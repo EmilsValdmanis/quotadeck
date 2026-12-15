@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use tokio::process::Command;
 
 use super::command::output;
-use super::{ProviderError, request_json};
+use super::{ProviderError, quota_snapshot, remaining_percent, request_json};
 use crate::usage::{LimitWindow, UsageSnapshot};
 
 const PERIOD: &str = "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage";
@@ -144,7 +144,7 @@ fn snapshot(usage: &Value, merged: Option<bool>) -> Result<UsageSnapshot, Provid
     let mut add = |name: &str, used: f64| {
         windows.push(LimitWindow {
             name: Some(name.into()),
-            remaining_percent: (100.0 - used).clamp(0.0, 100.0).round() as u8,
+            remaining_percent: remaining_percent(used),
             duration_minutes: duration,
             resets_at: end.map(|ms| ms / 1000),
         });
@@ -161,13 +161,10 @@ fn snapshot(usage: &Value, merged: Option<bool>) -> Result<UsageSnapshot, Provid
     if let Some(used) = total {
         add("Plan", used);
     }
-    if windows.is_empty() {
-        return Err(ProviderError::Unavailable("Cursor returned no plan quotas"));
-    }
-    Ok(UsageSnapshot {
+    quota_snapshot(
         windows,
-        reset_credits: None,
-    })
+        ProviderError::Unavailable("Cursor returned no plan quotas"),
+    )
 }
 
 #[cfg(test)]

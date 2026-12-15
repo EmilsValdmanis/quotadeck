@@ -1,5 +1,5 @@
+use super::canvas::{Canvas, Color};
 use font8x8::{BASIC_FONTS, UnicodeFonts};
-use tiny_skia::{Color, Pixmap};
 
 #[derive(Clone, Copy)]
 enum Face {
@@ -47,7 +47,7 @@ impl Font {
         ((width + self.spacing) / self.advance()).max(0) as usize
     }
 
-    pub(super) fn draw(self, pixmap: &mut Pixmap, text: &str, mut x: i32, y: i32, color: Color) {
+    pub(super) fn draw(self, canvas: &mut Canvas, text: &str, mut x: i32, y: i32, color: Color) {
         for character in text.chars() {
             match self.face {
                 Face::Basic => {
@@ -60,11 +60,12 @@ impl Font {
                     } else {
                         y
                     };
-                    draw_glyph(pixmap, &glyph, x, top, self.scale, color);
+                    canvas.bitmap(&glyph.map(u16::from), x, top, self.scale, color);
                 }
                 Face::Compact => {
-                    let glyph = compact_glyph(character).map(|row| row.reverse_bits() >> 3);
-                    draw_glyph(pixmap, &glyph, x, y, self.scale, color);
+                    let glyph =
+                        compact_glyph(character).map(|row| u16::from(row.reverse_bits() >> 3));
+                    canvas.bitmap(&glyph, x, y, self.scale, color);
                 }
             }
             x += self.advance();
@@ -123,92 +124,5 @@ fn compact_glyph(character: char) -> [u8; 7] {
         't' => [0b01000, 0b01000, 0b11100, 0b01000, 0b01000, 0b01001, 0b00110],
         ' ' => [0; 7],
         _ => [0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b00000, 0b00100],
-    }
-}
-
-// font8x8 encodes rows least-significant bit first.
-fn draw_glyph(pixmap: &mut Pixmap, glyph: &[u8], x: i32, y: i32, scale: i32, fill: Color) {
-    debug_assert_eq!(fill.alpha(), 1.0);
-    debug_assert!(scale > 0);
-    let width = pixmap.width() as i32;
-    let height = pixmap.height() as i32;
-    let pixel = fill.premultiply().to_color_u8();
-    let pixels = pixmap.pixels_mut();
-
-    for (row, bits) in glyph.iter().enumerate() {
-        let top = y + row as i32 * scale;
-        let bottom = (top + scale).clamp(0, height);
-        for column in 0..8 {
-            if bits & (1 << column) == 0 {
-                continue;
-            }
-            let left = x + column * scale;
-            let right = (left + scale).clamp(0, width) as usize;
-            let left = left.clamp(0, width) as usize;
-            for row in top.max(0)..bottom {
-                let offset = row as usize * width as usize;
-                pixels[offset + left..offset + right].fill(pixel);
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::{color, fill_rect};
-    use super::*;
-
-    #[test]
-    fn bitmap_rasterization_matches_tiny_skia_including_clipped_cells() {
-        let glyph = [0, 1, 0x80, 0xff, 0x55, 0xaa, 0x18, 0];
-        let foreground = color(65, 174, 255);
-        for scale in [1, 2, 4] {
-            for x in [-32, -3, 0, 10, 23, 32] {
-                for y in [-32, -3, 0, 10, 23, 32] {
-                    let mut actual = Pixmap::new(24, 24).unwrap();
-                    actual.fill(color(12, 15, 19));
-                    let mut expected = actual.clone();
-                    draw_glyph(&mut actual, &glyph, x, y, scale, foreground);
-                    for (row, bits) in glyph.iter().enumerate() {
-                        for column in 0..8 {
-                            if bits & (1 << column) != 0 {
-                                // Clip before invoking the reference rasterizer:
-                                // its rounding can paint an extra edge pixel for
-                                // rectangles ending at coordinate zero.
-                                let left = (x + column * scale).max(0);
-                                let top = (y + row as i32 * scale).max(0);
-                                let right = (x + (column + 1) * scale).min(24);
-                                let bottom = (y + (row as i32 + 1) * scale).min(24);
-                                if right <= left || bottom <= top {
-                                    continue;
-                                }
-                                fill_rect(
-                                    &mut expected,
-                                    left as f32,
-                                    top as f32,
-                                    (right - left) as f32,
-                                    (bottom - top) as f32,
-                                    foreground,
-                                );
-                            }
-                        }
-                    }
-                    let mismatch = actual
-                        .pixels()
-                        .iter()
-                        .zip(expected.pixels())
-                        .position(|(left, right)| left != right);
-                    assert!(
-                        mismatch.is_none(),
-                        "x={x}, y={y}, scale={scale}, mismatch={:?}",
-                        mismatch.map(|index| (
-                            index,
-                            actual.pixels()[index],
-                            expected.pixels()[index]
-                        ))
-                    );
-                }
-            }
-        }
     }
 }

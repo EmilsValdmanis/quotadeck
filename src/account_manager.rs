@@ -2,18 +2,20 @@ mod presentation;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use openaction::get_instance;
-use tokio::sync::{Mutex, broadcast};
+use tokio::sync::{Mutex, Notify, broadcast};
 
 use crate::providers::{Account, Provider, ProviderError};
+use crate::render::TileImage;
 use crate::settings::TileSettings;
 use crate::usage::UsageSnapshot;
 use presentation::TilePresentation;
 
+const LAYOUT_SETTLE: Duration = Duration::from_millis(75);
 const POLL_RESOLUTION: Duration = Duration::from_secs(5);
 // OpenDeck can restore the profile icon after a layout edit without notifying the
 // action. Reassert images above its two-second persistence debounce.
@@ -23,8 +25,7 @@ type RefreshResult = Result<(), ProviderError>;
 
 struct Subscription {
     provider: Provider,
-    label: String,
-    interval: Duration,
+    label: Arc<str>,
     account: Result<Account, ProviderError>,
 }
 
@@ -38,7 +39,9 @@ enum Refresh {
 
 #[derive(Default)]
 struct CachedAccount {
-    reading: Option<(UsageSnapshot, SystemTime)>,
+    // Each visible key contributes its own polling interval.
+    subscribers: HashMap<String, Duration>,
+    reading: Option<(Arc<UsageSnapshot>, SystemTime)>,
     last_attempt: Option<Instant>,
     refresh: Refresh,
 }
@@ -51,11 +54,16 @@ impl CachedAccount {
         }
     }
 
-    fn is_due(&self, interval: Duration, now: Instant) -> bool {
-        self.active_request().is_none()
-            && self
-                .last_attempt
-                .is_none_or(|last| now.duration_since(last) >= interval)
+    fn is_due(&self, now: Instant) -> bool {
+        if self.subscribers.is_empty() || self.active_request().is_some() {
+            return false;
+        }
+        self.last_attempt.is_none_or(|last| {
+            let elapsed = now.duration_since(last);
+            self.subscribers
+                .values()
+                .any(|&interval| elapsed >= interval)
+        })
     }
 }
 
@@ -66,27 +74,25 @@ struct ManagerState {
 }
 
 impl ManagerState {
-    fn due_account<'a>(&self, tile: &'a Subscription, now: Instant) -> Option<&'a Account> {
-        tile.account.as_ref().ok().filter(|account| {
+    fn remove_tile(&mut self, id: &str) {
+        if let Some(tile) = self.tiles.remove(id)
+            && let Ok(account) = tile.account
+        {
             self.accounts
-                .get(*account)
-                .is_none_or(|cache| cache.is_due(tile.interval, now))
-        })
+                .get_mut(&account)
+                .expect("subscribed account")
+                .subscribers
+                .remove(id);
+        }
     }
 
-    fn due_accounts(&self, now: Instant) -> HashSet<Account> {
-        self.tiles
-            .values()
-            .filter_map(|tile| self.due_account(tile, now).cloned())
-            .collect()
-    }
-
-    fn subscribers(&self, account: &Account) -> Vec<String> {
-        self.tiles
-            .iter()
-            .filter(|(_, tile)| tile.account.as_ref().ok() == Some(account))
-            .map(|(id, _)| id.clone())
-            .collect()
+    fn due_accounts(
+        &mut self,
+        now: Instant,
+    ) -> impl Iterator<Item = (&Account, &mut CachedAccount)> {
+        self.accounts
+            .iter_mut()
+            .filter(move |(_, cache)| cache.is_due(now))
     }
 
     fn presentation(&self, id: &str) -> Option<TilePresentation> {
@@ -103,7 +109,8 @@ impl ManagerState {
 #[derive(Default)]
 pub struct AccountManager {
     state: Mutex<ManagerState>,
-    publication: Mutex<()>,
+    images: Mutex<HashMap<String, TileImage>>,
+    layout_changed: Notify,
 }
 
 impl AccountManager {
@@ -121,8 +128,11 @@ impl AccountManager {
         tokio::spawn(async move {
             let mut interval = periodic(IMAGE_RECONCILE_INTERVAL);
             loop {
-                interval.tick().await;
-                repainting.repaint_visible().await;
+                // A profile switch can remove every key in a single burst.
+                tokio::select! {
+                    _ = interval.tick() => repainting.repaint_visible().await,
+                    _ = repainting.layout_changed.notified() => interval.reset_after(LAYOUT_SETTLE),
+                }
             }
         });
         manager
@@ -131,15 +141,21 @@ impl AccountManager {
     pub async fn subscribe(self: &Arc<Self>, id: String, settings: &TileSettings) {
         let subscription = Subscription {
             provider: settings.provider,
-            label: settings.effective_label(),
-            interval: settings.refresh_interval(),
+            label: settings.effective_label().into(),
             account: Account::from_settings(settings),
         };
         let mut state = self.state.lock().await;
-        let due = state.due_account(&subscription, Instant::now());
-        let started = due.is_some();
-        if let Some(account) = due {
-            self.refresh(account, &mut state);
+        state.remove_tile(&id);
+        let mut started = false;
+        if let Ok(account) = &subscription.account {
+            let cache = state.accounts.entry(account.clone()).or_default();
+            cache
+                .subscribers
+                .insert(id.clone(), settings.refresh_interval());
+            if cache.is_due(Instant::now()) {
+                self.refresh(account, cache);
+                started = true;
+            }
         }
         state.tiles.insert(id.clone(), subscription);
         drop(state);
@@ -149,8 +165,9 @@ impl AccountManager {
     }
 
     pub async fn unsubscribe(&self, id: &str) {
-        self.state.lock().await.tiles.remove(id);
-        self.repaint_visible().await;
+        self.state.lock().await.remove_tile(id);
+        self.images.lock().await.remove(id);
+        self.layout_changed.notify_one();
     }
 
     pub async fn start_manual_refresh(
@@ -158,23 +175,27 @@ impl AccountManager {
         id: String,
     ) -> impl Future<Output = Option<RefreshResult>> + use<> {
         let mut state = self.state.lock().await;
-        let account = state.tiles.get(&id).map(|tile| tile.account.clone());
-        let mut pending = account
-            .as_ref()
-            .and_then(|target| target.as_ref().ok())
-            .map(|account| self.refresh(account, &mut state));
+        let ManagerState { tiles, accounts } = &mut *state;
+        let pending = tiles.get(&id).map(|tile| {
+            let account = tile.account.clone()?;
+            let cache = accounts.get_mut(&account).expect("subscribed account");
+            let receiver = self.refresh(&account, cache);
+            Ok::<_, ProviderError>((account, receiver))
+        });
         let manager = self.clone();
 
         async move {
-            let account = account?;
-            let outcome = match pending.as_mut() {
-                Some(result) => result
-                    .recv()
-                    .await
-                    .unwrap_or(Err(ProviderError::Unavailable(
-                        "The refresh task ended unexpectedly",
-                    ))),
-                None => account.as_ref().map(|_| ()).map_err(Clone::clone),
+            let (account, outcome) = match pending? {
+                Ok((account, mut result)) => {
+                    let outcome = result
+                        .recv()
+                        .await
+                        .unwrap_or(Err(ProviderError::Unavailable(
+                            "The refresh task ended unexpectedly",
+                        )));
+                    (Ok(account), outcome)
+                }
+                Err(error) => (Err(error.clone()), Err(error)),
             };
             let state = manager.state.lock().await;
             (state.tiles.get(&id)?.account == account).then_some(outcome)
@@ -183,17 +204,16 @@ impl AccountManager {
 
     async fn poll_due(self: &Arc<Self>) {
         let mut state = self.state.lock().await;
-        for account in state.due_accounts(Instant::now()) {
-            self.refresh(&account, &mut state);
+        for (account, cache) in state.due_accounts(Instant::now()) {
+            self.refresh(account, cache);
         }
     }
 
     fn refresh(
         self: &Arc<Self>,
         account: &Account,
-        state: &mut ManagerState,
+        cache: &mut CachedAccount,
     ) -> broadcast::Receiver<RefreshResult> {
-        let cache = state.accounts.entry(account.clone()).or_default();
         if let Some(result) = cache.active_request() {
             return result.resubscribe();
         }
@@ -204,14 +224,14 @@ impl AccountManager {
         let manager = self.clone();
         let account = account.clone();
         tokio::spawn(async move {
-            manager.publish_account(&account).await;
-            let result = account.fetch_limits().await;
+            let (result, ()) =
+                tokio::join!(account.fetch_limits(), manager.publish_account(&account));
             let outcome = {
                 let mut state = manager.state.lock().await;
                 let cache = state.accounts.get_mut(&account).expect("active account");
                 match result {
                     Ok(snapshot) => {
-                        cache.reading = Some((snapshot, SystemTime::now()));
+                        cache.reading = Some((Arc::new(snapshot), SystemTime::now()));
                         cache.refresh = Refresh::Idle;
                         Ok(())
                     }
@@ -228,7 +248,11 @@ impl AccountManager {
     }
 
     async fn publish_account(&self, account: &Account) {
-        let ids = self.state.lock().await.subscribers(account);
+        let ids: Vec<_> = self.state.lock().await.accounts[account]
+            .subscribers
+            .keys()
+            .cloned()
+            .collect();
         for id in ids {
             self.publish_tile(&id).await;
         }
@@ -246,14 +270,16 @@ impl AccountManager {
     }
 
     async fn publish(&self, id: &str, include_status: bool) {
-        let _publishing = self.publication.lock().await;
+        // Serialize publication so an older reading cannot overwrite a new one.
+        let mut images = self.images.lock().await;
         let Some(instance) = get_instance(id.to_owned()).await else {
             return;
         };
         let Some(tile) = self.state.lock().await.presentation(id) else {
             return;
         };
-        tile.send(&instance, include_status).await;
+        let image = images.entry(id.to_owned()).or_default();
+        tile.send(&instance, image, include_status).await;
     }
 }
 

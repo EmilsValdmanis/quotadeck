@@ -44,6 +44,7 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionI
 
   function saveSettings() {
     clearTimeout(saveTimer);
+    saveTimer = undefined;
     const minutes = interval(refreshMinutes.value);
     refreshMinutes.value = minutes;
     send({
@@ -97,17 +98,14 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionI
     return label.value !== previous;
   }
 
-  function selectHome() {
-    const home = codexHome.value;
-    account.value = [...account.options].some((option) => option.value === home) ? home : "";
-  }
-
   function renderAccounts(accounts) {
-    const selected = codexHome.value;
+    const selected = codexHome.value.trim();
     account.replaceChildren(
       new Option(accounts.length ? "Choose an account…" : "No Codex homes found", ""),
     );
+    let current;
     for (const entry of accounts) {
+      if (entry.codexHome === selected) current = entry;
       const directory = labelFromHome(entry.codexHome);
       const identity = entry.email || (entry.signedIn ? "Signed in" : "Signed out");
       const plan = entry.planType ? ` · ${entry.planType}` : "";
@@ -116,13 +114,12 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionI
       account.append(option);
     }
 
-    const current = accounts.find((entry) => entry.codexHome === selected);
     if (current) {
       if (suggestLabel(selected, current.planType)) saveSettings();
     } else if (selected) {
       account.append(new Option(`Manual — ${selected}`, selected));
     }
-    selectHome();
+    account.value = selected;
   }
 
   account.addEventListener("change", () => {
@@ -138,7 +135,8 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionI
   });
   refreshMinutes.addEventListener("change", saveSettings);
   codexHome.addEventListener("change", () => {
-    selectHome();
+    const home = codexHome.value.trim();
+    account.value = [...account.options].some((option) => option.value === home) ? home : "";
     saveSettings();
   });
   codexExecutable.addEventListener("change", () => {
@@ -147,7 +145,8 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionI
   });
   discover.addEventListener("click", requestAccounts);
   document.getElementById("refresh").addEventListener("click", () => {
-    saveSettings();
+    // All controls except the debounced label save on change.
+    if (saveTimer !== undefined) saveSettings();
     if (command({ event: "refreshNow" })) {
       setStatus("refreshing", "Refreshing", "Requesting current limits");
     }
@@ -183,23 +182,28 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, _info, actionI
       const detail = payload.refreshedAt
         ? `${payload.message} · ${formatTimestamp(payload.refreshedAt)}`
         : payload.message;
-      setStatus(payload.state, statusHeading(payload.state), detail);
-      if (Array.isArray(payload.windows)) {
-        const rows = payload.windows.map((w) => {
-          const minutes = w.durationMinutes;
-          const duration = minutes % 1440 === 0 ? `${minutes / 1440}d`
-            : minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes}m`;
-          const name = [w.name, minutes && duration].filter(Boolean).join(" · ") || "Limit";
-          return `${name} — ${w.remainingPercent}% left`;
-        });
-        document.getElementById("quota-detail").textContent = rows.join("\n");
-      }
+      setStatus(payload.state, statusHeading(payload.state), detail, payload.windows);
     }
   });
 }
 
-function setStatus(state, title, detail) {
-  document.getElementById("quota-detail").textContent = "";
+function formatWindow({ name, durationMinutes, remainingPercent }) {
+  const duration = formatDuration(durationMinutes);
+  const title = [name, duration].filter(Boolean).join(" · ") || "Limit";
+  return `${title} — ${remainingPercent}% left`;
+}
+
+function formatDuration(minutes) {
+  if (!minutes) return "";
+  if (minutes % 1440 === 0) return `${minutes / 1440}d`;
+  if (minutes % 60 === 0) return `${minutes / 60}h`;
+  return `${minutes}m`;
+}
+
+function setStatus(state, title, detail, windows) {
+  document.getElementById("quota-detail").textContent = Array.isArray(windows)
+    ? windows.map(formatWindow).join("\n")
+    : "";
   document.getElementById("status-dot").dataset.state = state;
   document.getElementById("status-title").textContent = title;
   document.getElementById("status-detail").textContent = detail || "";

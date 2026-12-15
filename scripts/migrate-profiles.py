@@ -4,7 +4,6 @@
 import argparse
 import json
 import os
-import shutil
 import stat
 import tempfile
 from pathlib import Path
@@ -26,8 +25,8 @@ def migrate_keys(keys):
     for key in keys:
         if not isinstance(key, dict):
             continue
-        action = key.get("action") or {}
-        if action.get("uuid") == OLD_PLUGIN + ".account":
+        action = key.get("action")
+        if isinstance(action, dict) and action.get("uuid") == OLD_PLUGIN + ".account":
             action.update(
                 uuid=NEW_PLUGIN + ".account",
                 plugin=NEW_PLUGIN + ".sdPlugin",
@@ -38,15 +37,19 @@ def migrate_keys(keys):
             migrate_asset(action, "property_inspector")
             for obj in (key, action):
                 for state in obj.get("states") or []:
-                    migrate_asset(state, "image")
-                    migrate_asset(state, "image_override")
+                    if isinstance(state, dict):
+                        migrate_asset(state, "image")
+                        migrate_asset(state, "image_override")
             count += 1
         count += migrate_keys(key.get("children") or [])
     return count
 
 
 def migrate_file(path, dry_run):
-    profile = json.loads(path.read_bytes())
+    original = path.read_bytes()
+    profile = json.loads(original)
+    if not isinstance(profile, dict):
+        return
     count = migrate_keys(profile.get("keys") or [])
     if not count:
         return
@@ -55,10 +58,13 @@ def migrate_file(path, dry_run):
         return
 
     # A distinct backup for each run allows individual profiles to be restored.
-    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + ".", suffix=".bak", delete=False) as backup:
-        with path.open("rb") as original:
-            shutil.copyfileobj(original, backup)
-    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as output:
+    with tempfile.NamedTemporaryFile(
+        dir=path.parent, prefix=path.name + ".", suffix=".bak", delete=False
+    ) as backup:
+        backup.write(original)
+    with tempfile.NamedTemporaryFile(
+        dir=path.parent, mode="w", encoding="utf-8", delete=False
+    ) as output:
         staged = Path(output.name)
         try:
             json.dump(profile, output, ensure_ascii=False, indent=2)

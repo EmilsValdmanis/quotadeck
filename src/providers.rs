@@ -14,7 +14,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::app_server::{AppServerClient, AppServerError};
 use crate::settings::TileSettings;
-use crate::usage::UsageSnapshot;
+use crate::usage::{LimitWindow, UsageSnapshot};
 
 use http::request_json;
 
@@ -91,6 +91,23 @@ impl Account {
             },
         }
     }
+}
+
+fn quota_snapshot(
+    windows: Vec<LimitWindow>,
+    missing: ProviderError,
+) -> Result<UsageSnapshot, ProviderError> {
+    if windows.is_empty() {
+        return Err(missing);
+    }
+    Ok(UsageSnapshot {
+        windows,
+        reset_credits: None,
+    })
+}
+
+fn remaining_percent(used: f64) -> u8 {
+    (100.0 - used).clamp(0.0, 100.0).round() as u8
 }
 
 fn parse_timestamp(value: &str) -> Option<i64> {

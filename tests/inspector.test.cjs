@@ -190,6 +190,20 @@ test("an immediate refresh saves the latest edit once, before requesting fresh d
   ]);
 });
 
+test("refreshing unchanged settings skips profile writes and keeps pending edits", () => {
+  const ui = inspector({ provider: "muse" });
+  ui.open();
+  ui.dispatch("refresh", "click");
+  ui.dispatch("label", "input", "Work");
+  ui.flushTimers();
+  ui.dispatch("refresh", "click");
+  assert.deepEqual(ui.sent.slice(1).map((message) => message.event), [
+    "sendToPlugin", "setSettings", "sendToPlugin",
+  ]);
+  assert.equal(ui.sent[2].payload.label, "Work");
+  assert.equal(ui.sent[3].payload.event, "refreshNow");
+});
+
 test("discovery preserves saved labels across plan changes and retains manual homes", () => {
   const ui = inspector({ codexHome: "/manual" });
   ui.open();
@@ -217,7 +231,9 @@ test("every additional provider opens without a Codex account and survives edits
     assert.equal(ui.controls["codex-accounts"].hidden, true);
     assert.equal(ui.controls["codex-advanced"].hidden, true);
     assert.equal(ui.sent.length, 1);
+    ui.dispatch("refresh-minutes", "change", "10");
     ui.dispatch("refresh", "click");
+    assert.equal(ui.sent[1].payload.refreshMinutes, 10);
     assert.equal(ui.sent[1].payload.provider, provider);
     assert.equal(ui.sent[1].payload.label, "Work");
     assert.equal(ui.sent[2].payload.event, "refreshNow");
@@ -272,4 +288,30 @@ test("reopening and switching providers clears only generated labels", () => {
     custom.dispatch("provider", "change", "muse");
     assert.equal(custom.sent.at(-1).payload.label, "PLUS");
   }
+});
+
+test("quota rows handle missing durations and clear when status changes", () => {
+  const ui = inspector({ provider: "muse" });
+  ui.open();
+  ui.status({
+    state: "ready",
+    windows: [
+      { durationMinutes: null, remainingPercent: 0 },
+      { durationMinutes: 90, remainingPercent: 100 },
+    ],
+  });
+  assert.equal(ui.controls["quota-detail"].textContent, "Limit — 0% left\n90m — 100% left");
+  ui.status({ state: "error", message: "Unavailable" });
+  assert.equal(ui.controls["quota-detail"].textContent, "");
+});
+
+test("manual and discovered home selection use the same trimmed path", () => {
+  const ui = inspector({ codexHome: " /work " });
+  ui.open();
+  ui.accounts([{ codexHome: "/work" }, { codexHome: "/personal" }]);
+  assert.equal(ui.controls.account.value, "/work");
+  assert.equal(ui.controls.account.options.length, 3);
+  ui.dispatch("codex-home", "change", " /personal ");
+  assert.equal(ui.controls.account.value, "/personal");
+  assert.equal(ui.sent.at(-1).payload.codexHome, "/personal");
 });

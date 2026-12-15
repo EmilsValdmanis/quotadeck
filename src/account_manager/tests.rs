@@ -87,6 +87,16 @@ async fn visible_tiles_share_refreshes_and_repainting_uses_cached_data() {
     }
 }
 
+async fn due_accounts(manager: &AccountManager, now: Instant) -> Vec<Account> {
+    manager
+        .state
+        .lock()
+        .await
+        .due_accounts(now)
+        .map(|(key, _)| key.clone())
+        .collect()
+}
+
 #[tokio::test]
 async fn polling_follows_the_shortest_visible_interval_and_skips_active_requests() {
     let home = tempfile::tempdir().unwrap();
@@ -98,25 +108,45 @@ async fn polling_follows_the_shortest_visible_interval_and_skips_active_requests
         .subscribe("fast".into(), &settings(home.path(), 1))
         .await;
     let later = Instant::now() + Duration::from_secs(120);
-    assert!(manager.state.lock().await.due_accounts(later).is_empty());
+    assert!(due_accounts(&manager, later).await.is_empty());
     force_refresh(&manager, "fast").await.unwrap();
-    assert_eq!(
-        manager.state.lock().await.due_accounts(later),
-        HashSet::from([account])
-    );
+    assert_eq!(due_accounts(&manager, later).await, [account]);
+
+    manager.subscribe("fast".into(), &slow).await;
+    assert!(due_accounts(&manager, later).await.is_empty());
+    manager
+        .subscribe("fast".into(), &settings(home.path(), 1))
+        .await;
     manager.unsubscribe("fast").await;
-    assert!(manager.state.lock().await.due_accounts(later).is_empty());
+    assert!(due_accounts(&manager, later).await.is_empty());
     let much_later = later + Duration::from_secs(300);
-    assert_eq!(manager.state.lock().await.due_accounts(much_later).len(), 1);
+    assert_eq!(due_accounts(&manager, much_later).await.len(), 1);
     manager.unsubscribe("slow").await;
-    assert!(
-        manager
-            .state
-            .lock()
-            .await
-            .due_accounts(much_later)
-            .is_empty()
-    );
+    assert!(due_accounts(&manager, much_later).await.is_empty());
+}
+
+#[tokio::test]
+async fn replacing_a_subscription_stops_polling_the_previous_account() {
+    let home = tempfile::tempdir().unwrap();
+    let manager = Arc::new(AccountManager::default());
+    let settings = settings(home.path(), 1);
+    manager.subscribe("tile".into(), &settings).await;
+    force_refresh(&manager, "tile").await.unwrap();
+
+    manager
+        .subscribe("tile".into(), &TileSettings::default())
+        .await;
+    let later = Instant::now() + Duration::from_secs(120);
+    assert!(due_accounts(&manager, later).await.is_empty());
+    manager.subscribe("tile".into(), &settings).await;
+    assert_eq!(request_count(home.path()), 1);
+    assert!(matches!(
+        tile(&manager, "tile").await.view,
+        TileView::Limits {
+            freshness: Freshness::Ready,
+            ..
+        }
+    ));
 }
 
 #[tokio::test]
@@ -164,8 +194,9 @@ async fn failures_keep_the_reading_and_settings_changes_select_the_new_account()
         .await;
     force_refresh(&manager, "tile").await.unwrap();
     let ready = tile(&manager, "tile").await;
-    let ready_status = serde_json::to_value(&ready.status).unwrap();
+    let ready_status = serde_json::to_value(ready.payload()).unwrap();
     assert_eq!(ready_status["state"], "ready");
+    assert_eq!(ready_status["windows"][0]["remainingPercent"], 88);
     assert!(ready_status["refreshedAt"].is_number());
 
     std::fs::write(
@@ -178,8 +209,9 @@ async fn failures_keep_the_reading_and_settings_changes_select_the_new_account()
         Err(AppServerError::NotAuthenticated.into())
     );
     let stale = tile(&manager, "tile").await;
-    let stale_status = serde_json::to_value(&stale.status).unwrap();
+    let stale_status = serde_json::to_value(stale.payload()).unwrap();
     assert_eq!(stale_status["state"], "stale");
+    assert_eq!(stale_status["windows"], ready_status["windows"]);
     assert_eq!(stale_status["refreshedAt"], ready_status["refreshedAt"]);
     assert!(
         matches!(stale.view, TileView::Limits { freshness: Freshness::Stale, snapshot, .. } if snapshot.windows[0].remaining_percent == 88)
@@ -192,7 +224,7 @@ async fn failures_keep_the_reading_and_settings_changes_select_the_new_account()
     assert_eq!(request_count(first.path()), 2);
     assert_eq!(request_count(second.path()), 1);
     assert_eq!(
-        serde_json::to_value(tile(&manager, "tile").await.status).unwrap()["state"],
+        serde_json::to_value(tile(&manager, "tile").await.payload()).unwrap()["state"],
         "ready"
     );
 }

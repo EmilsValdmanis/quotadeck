@@ -76,11 +76,13 @@ fn candidate_homes(inherited: Option<PathBuf>, user_home: Option<&Path>) -> Vec<
         paths.push(home.join(".codex"));
         if let Ok(entries) = home.read_dir() {
             paths.extend(entries.flatten().filter_map(|entry| {
+                let name = entry.file_name();
+                if name == ".codex" || !name.as_encoded_bytes().starts_with(b".codex") {
+                    return None;
+                }
                 let path = entry.path();
-                let is_codex = entry.file_name().to_string_lossy().starts_with(".codex");
-                (is_codex
-                    && (path.join("auth.json").is_file() || path.join("config.toml").is_file()))
-                .then_some(path)
+                (path.join("auth.json").is_file() || path.join("config.toml").is_file())
+                    .then_some(path)
             }));
         }
     }

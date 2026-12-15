@@ -4,7 +4,7 @@ use serde_json::Value;
 use tokio::process::Command;
 
 use super::command::{self, CommandError};
-use super::{ProviderError, parse_timestamp};
+use super::{ProviderError, parse_timestamp, quota_snapshot};
 use crate::usage::{LimitWindow, UsageSnapshot};
 
 const NO_QUOTA: ProviderError =
@@ -102,13 +102,7 @@ fn parse(value: &Value) -> Result<UsageSnapshot, ProviderError> {
             });
         }
     }
-    if windows.is_empty() {
-        return Err(NO_QUOTA);
-    }
-    Ok(UsageSnapshot {
-        windows,
-        reset_credits: None,
-    })
+    quota_snapshot(windows, NO_QUOTA)
 }
 
 #[cfg(test)]

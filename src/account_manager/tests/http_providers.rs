@@ -5,7 +5,7 @@ use std::process::Command;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::render::render_data_uri;
+use crate::render::TileImage;
 
 const CHILD: &str = "LIMITS_HTTP_FIXTURE_CHILD";
 const TEST_NAME: &str = "account_manager::tests::http_providers::refreshes_http_providers";
@@ -139,7 +139,7 @@ async fn exercise_tiles(dir: &Path) {
         manager.subscribe("key".into(), &settings).await;
         force_refresh(&manager, "key").await.unwrap();
         let rendered = tile(&manager, "key").await;
-        let status = serde_json::to_value(rendered.status).unwrap();
+        let status = serde_json::to_value(rendered.payload()).unwrap();
         assert_eq!(status["state"], "ready");
         assert_eq!(status["provider"], case.provider);
         let TileView::Limits {
@@ -159,7 +159,8 @@ async fn exercise_tiles(dir: &Path) {
             case.expected
         );
         assert!(
-            render_data_uri(&rendered.view)
+            TileImage::default()
+                .render(&rendered.view)
                 .unwrap()
                 .starts_with("data:image/png;base64,iVBOR")
         );
@@ -206,7 +207,7 @@ async fn exercise_tiles(dir: &Path) {
                 assert_eq!(error, ProviderError::RateLimited);
             }
             let stale = tile(&manager, "key").await;
-            let status = serde_json::to_value(stale.status).unwrap();
+            let status = serde_json::to_value(stale.payload()).unwrap();
             assert_eq!(status["state"], "stale");
             assert!(!status.to_string().contains("private upstream body"));
             assert!(matches!(

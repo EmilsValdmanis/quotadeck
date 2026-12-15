@@ -1,3 +1,4 @@
+mod limits;
 mod protocol;
 
 use std::path::{Path, PathBuf};
@@ -7,7 +8,7 @@ use serde_json::{Value, json};
 use thiserror::Error;
 
 use crate::settings::TileSettings;
-use crate::usage::{NormalizeError, UsageSnapshot, normalize_usage_snapshot};
+use crate::usage::UsageSnapshot;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -79,10 +80,7 @@ impl AppServerClient {
         let value = self
             .request("account/rateLimits/read", None, REQUEST_TIMEOUT)
             .await?;
-        normalize_usage_snapshot(&value).map_err(|error| match error {
-            NormalizeError::MissingSnapshot => AppServerError::EmptyRateLimits,
-            NormalizeError::InvalidResponse(message) => AppServerError::Protocol(message),
-        })
+        limits::parse(&value)
     }
 
     pub async fn read_account(&self) -> Result<Value, AppServerError> {

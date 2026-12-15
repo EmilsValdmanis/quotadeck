@@ -13,7 +13,8 @@ use simplelog::{ColorChoice, Config, LevelFilter, TermLogger, TerminalMode};
 use crate::account_manager::AccountManager;
 use crate::action::QuotaDeckAction;
 
-#[tokio::main]
+// Quota reads mostly wait on child processes, even on high-core-count hosts.
+#[tokio::main(worker_threads = 2)]
 async fn main() -> OpenActionResult<()> {
     if let Err(error) = TermLogger::init(
         LevelFilter::Info,

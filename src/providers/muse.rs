@@ -3,8 +3,8 @@ use std::ffi::OsStr;
 use serde_json::Value;
 use tokio::process::Command;
 
-use super::ProviderError;
 use super::command::{CommandError, output};
+use super::{ProviderError, quota_snapshot};
 use crate::usage::{LimitWindow, UsageSnapshot};
 
 pub(super) async fn fetch() -> Result<UsageSnapshot, ProviderError> {
@@ -62,15 +62,10 @@ fn normalize(value: &Value) -> Result<UsageSnapshot, ProviderError> {
             resets_at: meter["resetsAtMs"].as_i64().map(|ms| ms / 1_000),
         });
     }
-    if windows.is_empty() {
-        return Err(ProviderError::Unavailable(
-            "Muse did not report a subscription allowance",
-        ));
-    }
-    Ok(UsageSnapshot {
+    quota_snapshot(
         windows,
-        reset_credits: None,
-    })
+        ProviderError::Unavailable("Muse did not report a subscription allowance"),
+    )
 }
 
 #[cfg(test)]

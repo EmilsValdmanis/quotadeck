@@ -26,12 +26,6 @@ body {
   background: var(--sdpi-bgcolor);
 }
 
-button,
-input,
-select {
-  font: inherit;
-}
-
 .sdpi-wrapper {
   width: 100%;
   padding: 8px 0 16px;
@@ -67,6 +61,7 @@ select {
 input,
 select,
 button {
+  font: inherit;
   min-height: 26px;
   border: 1px solid var(--sdpi-inputbordercolor);
   border-radius: 3px;
@@ -202,6 +197,7 @@ button:focus-visible {
 
 #quota-detail {
   display: block;
+  overflow-wrap: anywhere;
   white-space: pre-line;
   line-height: 1.5;
 }

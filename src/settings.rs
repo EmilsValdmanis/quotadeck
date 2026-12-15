@@ -39,14 +39,14 @@ impl TileSettings {
         )
     }
 
-    pub fn effective_label(&self) -> String {
+    pub fn effective_label(&self) -> &str {
         let custom = self.label.trim();
         if !custom.is_empty() {
-            return custom.to_owned();
+            return custom;
         }
 
         if self.provider != Provider::Codex {
-            return self.provider.label().to_owned();
+            return self.provider.label();
         }
 
         let directory = self
@@ -59,9 +59,9 @@ impl TileSettings {
             .trim_start_matches('.');
 
         if directory.is_empty() {
-            "QD".to_owned()
+            "QD"
         } else {
-            directory.to_owned()
+            directory
         }
     }
 }

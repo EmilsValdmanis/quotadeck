@@ -7,7 +7,7 @@ use serde_json::Value;
 use tokio::process::Command;
 
 use super::command::{CommandError, output};
-use super::{ProviderError, parse_timestamp, request_json};
+use super::{ProviderError, parse_timestamp, quota_snapshot, remaining_percent, request_json};
 use crate::usage::{LimitWindow, UsageSnapshot};
 
 const SIGN_IN: ProviderError =
@@ -38,44 +38,45 @@ pub(super) async fn fetch() -> Result<UsageSnapshot, ProviderError> {
     // OpenCode 2 owns its credential store and selects the current workspace.
     // OpenCode 1 lacks the api command and stores provider keys in auth.json.
     let binary = Path::new("opencode");
-    let mut version = Command::new(binary);
-    version.arg("--version");
-    match output(version).await {
-        Ok(result) if result.status.success() => {
-            let text = String::from_utf8_lossy(&result.stdout);
-            let major = text
-                .trim()
-                .split('.')
-                .next()
-                .and_then(|v| v.parse::<u32>().ok());
-            if major.is_some_and(|v| v >= 2) {
-                let console = fetch_cli(binary).await;
-                if matches!(console, Err(ProviderError::SignIn(_)) | Err(NO_PLAN)) {
-                    // Users can connect a Go key directly in /connect without signing in to Console.
-                    let database = PathBuf::from(
-                        env::var_os("OPENCODE_DB").unwrap_or_else(|| "opencode.db".into()),
-                    );
-                    let database = directory
-                        .as_ref()
-                        .map(|d| d.join(&database))
-                        .unwrap_or(database);
-                    if database.is_absolute()
-                        && database.is_file()
-                        && let Some(key) = stored_go_key(&database).await?
-                    {
-                        return fetch_key(&key).await;
-                    }
-                }
-                return console;
-            }
-        }
-        Ok(_) | Err(CommandError::NotFound) => (),
-        Err(_) => return Err(ProviderError::Unavailable("Could not run OpenCode")),
+    if !supports_console(binary).await? {
+        let credentials =
+            fs::read(directory.ok_or(SIGN_IN)?.join("auth.json")).map_err(|_| SIGN_IN)?;
+        let auth = serde_json::from_slice(&credentials).map_err(|_| SIGN_IN)?;
+        return fetch_key(legacy_key(&auth).ok_or(SIGN_IN)?).await;
     }
 
-    let credentials = fs::read(directory.ok_or(SIGN_IN)?.join("auth.json")).map_err(|_| SIGN_IN)?;
-    let auth = serde_json::from_slice(&credentials).map_err(|_| SIGN_IN)?;
-    fetch_key(legacy_key(&auth).ok_or(SIGN_IN)?).await
+    let console = fetch_cli(binary).await;
+    if !matches!(console, Err(ProviderError::SignIn(_)) | Err(NO_PLAN)) {
+        return console;
+    }
+
+    // /connect can store a Go key directly without a Console sign-in.
+    let database =
+        PathBuf::from(env::var_os("OPENCODE_DB").unwrap_or_else(|| "opencode.db".into()));
+    let database = directory.map(|dir| dir.join(&database)).unwrap_or(database);
+    if database.is_absolute()
+        && database.is_file()
+        && let Some(key) = stored_go_key(&database).await?
+    {
+        return fetch_key(&key).await;
+    }
+    console
+}
+
+async fn supports_console(binary: &Path) -> Result<bool, ProviderError> {
+    let mut version = Command::new(binary);
+    version.arg("--version");
+    let result = match output(version).await {
+        Ok(result) if result.status.success() => result,
+        Ok(_) | Err(CommandError::NotFound) => return Ok(false),
+        Err(_) => return Err(ProviderError::Unavailable("Could not run OpenCode")),
+    };
+    let major = String::from_utf8_lossy(&result.stdout)
+        .trim()
+        .split('.')
+        .next()
+        .and_then(|v| v.parse::<u32>().ok());
+    Ok(major.is_some_and(|v| v >= 2))
 }
 
 async fn stored_go_key(database: &Path) -> Result<Option<String>, ProviderError> {
@@ -159,7 +160,7 @@ fn normalize(meters: &Value) -> Result<UsageSnapshot, ProviderError> {
                 .as_f64()
                 .filter(|v| (0.0..=100.0).contains(v))
                 .ok_or(INVALID)?;
-            (100.0 - percent).round() as u8
+            remaining_percent(percent)
         };
         // CLI timestamps are milliseconds; the hosted API uses RFC 3339.
         let reset = &meter["resetsAt"];
@@ -173,13 +174,7 @@ fn normalize(meters: &Value) -> Result<UsageSnapshot, ProviderError> {
                 .or_else(|| reset.as_i64().map(|ms| ms / 1_000)),
         });
     }
-    if windows.is_empty() {
-        return Err(INVALID);
-    }
-    Ok(UsageSnapshot {
-        windows,
-        reset_credits: None,
-    })
+    quota_snapshot(windows, INVALID)
 }
 
 #[cfg(test)]

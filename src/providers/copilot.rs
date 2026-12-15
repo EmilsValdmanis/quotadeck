@@ -3,7 +3,7 @@ use std::{env, fs, path::PathBuf};
 use serde_json::Value;
 use tokio::process::Command;
 
-use super::{ProviderError, command, parse_timestamp, request_json};
+use super::{ProviderError, command, parse_timestamp, quota_snapshot, request_json};
 use crate::usage::{LimitWindow, UsageSnapshot};
 
 const ENDPOINT: &str = "https://api.github.com/copilot_internal/user";
@@ -192,13 +192,7 @@ fn parse(value: &Value) -> Result<UsageSnapshot, ProviderError> {
             });
         }
     }
-    if windows.is_empty() {
-        return Err(NO_QUOTA);
-    }
-    Ok(UsageSnapshot {
-        windows,
-        reset_credits: None,
-    })
+    quota_snapshot(windows, NO_QUOTA)
 }
 
 #[cfg(test)]

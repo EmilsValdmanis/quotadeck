@@ -2,7 +2,7 @@ use std::{env, fs, path::PathBuf};
 
 use serde_json::Value;
 
-use super::{ProviderError, parse_timestamp, request_json};
+use super::{ProviderError, parse_timestamp, quota_snapshot, remaining_percent, request_json};
 use crate::usage::{LimitWindow, UsageSnapshot};
 
 const CREDITS_URL: &str = "https://cli-chat-proxy.grok.com/v1/billing?format=credits";
@@ -119,13 +119,7 @@ fn normalize(
     {
         windows.push(window(config, used));
     }
-    if windows.is_empty() {
-        return Err(NO_QUOTA);
-    }
-    Ok(UsageSnapshot {
-        windows,
-        reset_credits: None,
-    })
+    quota_snapshot(windows, NO_QUOTA)
 }
 
 fn window(config: &Value, used: f64) -> LimitWindow {
@@ -151,7 +145,7 @@ fn window(config: &Value, used: f64) -> LimitWindow {
     };
     LimitWindow {
         name: Some(name.to_string()),
-        remaining_percent: (100.0 - used).clamp(0.0, 100.0).round() as u8,
+        remaining_percent: remaining_percent(used),
         duration_minutes: duration,
         resets_at: reset,
     }
